@@ -1,4 +1,4 @@
-.PHONY: help setup up up-dev up-local up-all up-core up-tools up-realtime up-whatsapp up-wa up-s3 up-minio down logs ps restart backup setup-cron import-mysql import-postgres import-mongo
+.PHONY: help setup up up-dev up-local up-all up-core up-tools up-realtime up-whatsapp up-wa up-s3 up-minio up-tunnel down logs ps restart backup setup-cron import-mysql import-postgres import-mongo
 
 comma := ,
 PROFILE_FLAGS := $(if $(PROFILES),$(foreach p,$(subst $(comma), ,$(PROFILES)),--profile $(p)))
@@ -18,8 +18,9 @@ help:
 	@echo "  make up-whatsapp          Inicia núcleo + Evolution API (WhatsApp API)"
 	@echo "  make up-s3                Inicia núcleo + MinIO S3 (Almacenamiento de Objetos)"
 	@echo "  make up-tools             Inicia herramientas (DbGate, Mailpit, RedisInsight, Bull-Board)"
-	@echo "  make up-core              Inicia SOLO el núcleo (Traefik, MySQL, Postgres, Mongo, Redis)"
+	@echo "  make up-core              Inicia SOLO el núcleo (MySQL, Postgres, Mongo, Redis + App)"
 	@echo "  make up-all               Inicia TODOS los servicios y perfiles"
+	@echo "  make up-tunnel            Activa Cloudflare Tunnel propio de este proyecto"
 	@echo "  make down                 Detiene y remueve los contenedores"
 	@echo "  make restart              Reinicia los contenedores"
 	@echo "  make ps                   Muestra el estado de los contenedores"
@@ -76,6 +77,15 @@ up-core: fetch-certs
 up-all: fetch-certs
 	docker compose --profile local --profile dev --profile tools --profile s3 --profile minio --profile whatsapp --profile evolution --profile realtime --profile centrifugo --profile redisinsight --profile queues --profile bullboard up -d
 
+up-tunnel:
+	@if [ -z "$$(grep '^CLOUDFLARE_TUNNEL_TOKEN=' .env | cut -d= -f2)" ]; then \
+		echo "⚠️  CLOUDFLARE_TUNNEL_TOKEN no definido en .env"; \
+		echo "   Edita .env y agrega el token del tunnel, luego vuelve a ejecutar."; \
+		exit 1; \
+	fi
+	docker compose --profile tunnel up -d cloudflared
+	@echo "✅ Cloudflare Tunnel iniciado para este proyecto."
+
 down:
 	docker compose down
 
@@ -118,3 +128,8 @@ setup-cron:
 	echo "0 2 1 * * cd $$CURR_DIR && make backup TYPE=monthly >> /tmp/cron-backup.log 2>&1" \
 	) | crontab -
 	@echo "Cron tasks successfully registered."
+up-tunnel:
+	docker compose up -d cloudflared
+
+down-tunnel:
+	docker compose stop cloudflared && docker compose rm -f cloudflared

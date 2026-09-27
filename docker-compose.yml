@@ -125,7 +125,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.tier=internal"
-      - "traefik.http.routers.mailpit-${COMPOSE_PROJECT_NAME}.rule=Host(`${SUBDOMAIN_MAILPIT:-mail}.${CLIENT_DOMAIN}`)"
+      - "traefik.http.routers.mailpit-${COMPOSE_PROJECT_NAME}.rule=Host(`${ENV_PREFIX:-}${SUBDOMAIN_MAILPIT:-mail}.${CLIENT_DOMAIN}`)"
       - "traefik.http.routers.mailpit-${COMPOSE_PROJECT_NAME}.entrypoints=web,websecure"
       - "traefik.http.routers.mailpit-${COMPOSE_PROJECT_NAME}.tls=true"
       - "traefik.http.routers.mailpit-${COMPOSE_PROJECT_NAME}.tls.certresolver=${CERT_RESOLVER:-local-acme}"
@@ -140,7 +140,7 @@ services:
       CONNECTIONS: mysql,mongodb,redis,postgres
       LABEL_mysql: "MySQL Local"
       SERVER_mysql: "mysql"
-      USER_mysql: "dbadmin"
+      USER_mysql: "${DB_ROOT_USER:-root}"
       PASSWORD_mysql: "${DB_ROOT_PASSWORD:-root_password}"
       PORT_mysql: "3306"
       ENGINE_mysql: "mysql@dbgate-plugin-mysql"
@@ -168,7 +168,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.tier=internal"
-      - "traefik.http.routers.dbgate-${COMPOSE_PROJECT_NAME}.rule=Host(`${SUBDOMAIN_DBGATE:-db}.${CLIENT_DOMAIN}`)"
+      - "traefik.http.routers.dbgate-${COMPOSE_PROJECT_NAME}.rule=Host(`${ENV_PREFIX:-}${SUBDOMAIN_DBGATE:-db}.${CLIENT_DOMAIN}`)"
       - "traefik.http.routers.dbgate-${COMPOSE_PROJECT_NAME}.entrypoints=web,websecure"
       - "traefik.http.routers.dbgate-${COMPOSE_PROJECT_NAME}.tls=true"
       - "traefik.http.routers.dbgate-${COMPOSE_PROJECT_NAME}.tls.certresolver=${CERT_RESOLVER:-local-acme}"
@@ -190,13 +190,13 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.tier=internal"
-      - "traefik.http.routers.minio-console-${COMPOSE_PROJECT_NAME}.rule=Host(`${SUBDOMAIN_MINIO_CONSOLE:-s3-console}.${CLIENT_DOMAIN}`)"
+      - "traefik.http.routers.minio-console-${COMPOSE_PROJECT_NAME}.rule=Host(`${ENV_PREFIX:-}${SUBDOMAIN_MINIO_CONSOLE:-s3-console}.${CLIENT_DOMAIN}`)"
       - "traefik.http.routers.minio-console-${COMPOSE_PROJECT_NAME}.entrypoints=web,websecure"
       - "traefik.http.routers.minio-console-${COMPOSE_PROJECT_NAME}.tls=true"
       - "traefik.http.routers.minio-console-${COMPOSE_PROJECT_NAME}.tls.certresolver=${CERT_RESOLVER:-local-acme}"
       - "traefik.http.routers.minio-console-${COMPOSE_PROJECT_NAME}.service=minio-console-${COMPOSE_PROJECT_NAME}"
       - "traefik.http.services.minio-console-${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=9001"
-      - "traefik.http.routers.minio-api-${COMPOSE_PROJECT_NAME}.rule=Host(`${SUBDOMAIN_MINIO:-s3}.${CLIENT_DOMAIN}`)"
+      - "traefik.http.routers.minio-api-${COMPOSE_PROJECT_NAME}.rule=Host(`${ENV_PREFIX:-}${SUBDOMAIN_MINIO:-s3}.${CLIENT_DOMAIN}`)"
       - "traefik.http.routers.minio-api-${COMPOSE_PROJECT_NAME}.entrypoints=web,websecure"
       - "traefik.http.routers.minio-api-${COMPOSE_PROJECT_NAME}.tls=true"
       - "traefik.http.routers.minio-api-${COMPOSE_PROJECT_NAME}.tls.certresolver=${CERT_RESOLVER:-local-acme}"
@@ -209,7 +209,7 @@ services:
     container_name: ${COMPOSE_PROJECT_NAME}-evolution-api
     restart: always
     environment:
-      - SERVER_URL=https://${SUBDOMAIN_EVOLUTION:-whatsapp}.${CLIENT_DOMAIN}
+      - SERVER_URL=https://${ENV_PREFIX:-}${SUBDOMAIN_EVOLUTION:-whatsapp}.${CLIENT_DOMAIN}
       - AUTHENTICATION_API_KEY=${WA_API_KEY:-secret_api_key_123}
       # Base de Datos requerida por Evolution API v2 (PostgreSQL)
       - DATABASE_PROVIDER=postgresql
@@ -235,7 +235,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.tier=internal"
-      - "traefik.http.routers.evolution-${COMPOSE_PROJECT_NAME}.rule=Host(`${SUBDOMAIN_EVOLUTION:-whatsapp}.${CLIENT_DOMAIN}`)"
+      - "traefik.http.routers.evolution-${COMPOSE_PROJECT_NAME}.rule=Host(`${ENV_PREFIX:-}${SUBDOMAIN_EVOLUTION:-whatsapp}.${CLIENT_DOMAIN}`)"
       - "traefik.http.routers.evolution-${COMPOSE_PROJECT_NAME}.entrypoints=web,websecure"
       - "traefik.http.routers.evolution-${COMPOSE_PROJECT_NAME}.tls=true"
       - "traefik.http.routers.evolution-${COMPOSE_PROJECT_NAME}.tls.certresolver=${CERT_RESOLVER:-local-acme}"
@@ -266,7 +266,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.tier=internal"
-      - "traefik.http.routers.centrifugo-${COMPOSE_PROJECT_NAME}.rule=Host(`${SUBDOMAIN_CENTRIFUGO:-realtime}.${CLIENT_DOMAIN}`)"
+      - "traefik.http.routers.centrifugo-${COMPOSE_PROJECT_NAME}.rule=Host(`${ENV_PREFIX:-}${SUBDOMAIN_CENTRIFUGO:-realtime}.${CLIENT_DOMAIN}`)"
       - "traefik.http.routers.centrifugo-${COMPOSE_PROJECT_NAME}.entrypoints=web,websecure"
       - "traefik.http.routers.centrifugo-${COMPOSE_PROJECT_NAME}.tls=true"
       - "traefik.http.routers.centrifugo-${COMPOSE_PROJECT_NAME}.tls.certresolver=${CERT_RESOLVER:-local-acme}"
@@ -284,7 +284,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.tier=internal"
-      - "traefik.http.routers.redisinsight-${COMPOSE_PROJECT_NAME}.rule=Host(`${SUBDOMAIN_REDISINSIGHT:-redis}.${CLIENT_DOMAIN}`)"
+      - "traefik.http.routers.redisinsight-${COMPOSE_PROJECT_NAME}.rule=Host(`${ENV_PREFIX:-}${SUBDOMAIN_REDISINSIGHT:-redis}.${CLIENT_DOMAIN}`)"
       - "traefik.http.routers.redisinsight-${COMPOSE_PROJECT_NAME}.entrypoints=web,websecure"
       - "traefik.http.routers.redisinsight-${COMPOSE_PROJECT_NAME}.tls=true"
       - "traefik.http.routers.redisinsight-${COMPOSE_PROJECT_NAME}.tls.certresolver=${CERT_RESOLVER:-local-acme}"
@@ -301,7 +301,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.tier=internal"
-      - "traefik.http.routers.bull-board-${COMPOSE_PROJECT_NAME}.rule=Host(`${SUBDOMAIN_QUEUES:-queues}.${CLIENT_DOMAIN}`)"
+      - "traefik.http.routers.bull-board-${COMPOSE_PROJECT_NAME}.rule=Host(`${ENV_PREFIX:-}${SUBDOMAIN_QUEUES:-queues}.${CLIENT_DOMAIN}`)"
       - "traefik.http.routers.bull-board-${COMPOSE_PROJECT_NAME}.entrypoints=web,websecure"
       - "traefik.http.routers.bull-board-${COMPOSE_PROJECT_NAME}.tls=true"
       - "traefik.http.routers.bull-board-${COMPOSE_PROJECT_NAME}.tls.certresolver=${CERT_RESOLVER:-local-acme}"

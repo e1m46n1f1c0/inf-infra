@@ -14,3 +14,6 @@ letsencrypt/
 
 # Backups
 backups/
+
+projects/
+subdomains/
