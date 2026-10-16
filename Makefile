@@ -128,8 +128,5 @@ setup-cron:
 	echo "0 2 1 * * cd $$CURR_DIR && make backup TYPE=monthly >> /tmp/cron-backup.log 2>&1" \
 	) | crontab -
 	@echo "Cron tasks successfully registered."
-up-tunnel:
-	docker compose up -d cloudflared
-
 down-tunnel:
 	docker compose stop cloudflared && docker compose rm -f cloudflared

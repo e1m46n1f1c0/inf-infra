@@ -43,9 +43,9 @@ services:
       global-transit-network: {}
       private-network:
         aliases:
-          - ${CLIENT_DOMAIN}
-          - login.${CLIENT_DOMAIN}
-          - app.${CLIENT_DOMAIN}
+          - ${ENV_PREFIX:-}${CLIENT_DOMAIN}
+          - ${ENV_PREFIX:-}login.${CLIENT_DOMAIN}
+          - ${ENV_PREFIX:-}app.${CLIENT_DOMAIN}
     labels:
       - "traefik.enable=true"
       - "traefik.tier=global" # Se anuncia al líder global
@@ -54,7 +54,7 @@ services:
       - "traefik.http.routers.router-http-${COMPOSE_PROJECT_NAME}.entrypoints=web"
       - "traefik.http.services.router-http-${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=80"
       # Router TCP TLS Passthrough (Puerto 443) para pasar TLS sin descifrar hacia traefik-internal
-      - "traefik.tcp.routers.router-https-${COMPOSE_PROJECT_NAME}.rule=(HostSNI(`${CLIENT_DOMAIN}`) || HostSNIRegexp(`^[a-z0-9-]+\\.${CLIENT_DOMAIN}$`)) && !HostSNI(`obs.${CLIENT_DOMAIN}`) && !HostSNI(`secrets.${CLIENT_DOMAIN}`) && !HostSNI(`traefik.${CLIENT_DOMAIN}`)"
+      - "traefik.tcp.routers.router-https-${COMPOSE_PROJECT_NAME}.rule=(HostSNI(`${CLIENT_DOMAIN}`) || HostSNIRegexp(`^[a-z0-9-]+\\.${CLIENT_DOMAIN}$`)) && !HostSNI(`obs.${CLIENT_DOMAIN}`) && !HostSNI(`secrets.${CLIENT_DOMAIN}`) && !HostSNI(`traefik.${CLIENT_DOMAIN}`) && !HostSNI(`dimention.${CLIENT_DOMAIN}`)"
       - "traefik.tcp.routers.router-https-${COMPOSE_PROJECT_NAME}.entrypoints=websecure"
       - "traefik.tcp.routers.router-https-${COMPOSE_PROJECT_NAME}.tls.passthrough=true"
       - "traefik.tcp.routers.router-https-${COMPOSE_PROJECT_NAME}.service=service-https-${COMPOSE_PROJECT_NAME}"
@@ -208,7 +208,10 @@ services:
     profiles: ["local", "dev", "whatsapp", "evolution"]
     container_name: ${COMPOSE_PROJECT_NAME}-evolution-api
     restart: always
+    extra_hosts:
+      - "${ENV_PREFIX:-}login.${CLIENT_DOMAIN}:host-gateway"
     environment:
+      - NODE_TLS_REJECT_UNAUTHORIZED=0
       - SERVER_URL=https://${ENV_PREFIX:-}${SUBDOMAIN_EVOLUTION:-whatsapp}.${CLIENT_DOMAIN}
       - AUTHENTICATION_API_KEY=${WA_API_KEY:-secret_api_key_123}
       # Base de Datos requerida por Evolution API v2 (PostgreSQL)
