@@ -211,6 +211,7 @@ services:
     restart: always
     extra_hosts:
       - "${ENV_PREFIX:-}login.${CLIENT_DOMAIN}:host-gateway"
+      - "${ENV_PREFIX:-}pulse.${CLIENT_DOMAIN}:host-gateway"
     environment:
       - NODE_TLS_REJECT_UNAUTHORIZED=0
       - SERVER_URL=https://${ENV_PREFIX:-}${SUBDOMAIN_EVOLUTION:-whatsapp}.${CLIENT_DOMAIN}
