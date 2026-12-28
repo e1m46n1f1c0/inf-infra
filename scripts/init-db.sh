@@ -31,14 +31,9 @@ while true; do
   i=$((i + 1))
 done
 
-# Crear usuario 'dbadmin' para que DBGate pueda conectarse en local/dev/tools
-if [[ "${COMPOSE_PROFILES:-}" =~ (local|dev|tools|dbgate) ]]; then
-  echo "🔧 Herramientas de administración detectadas. Creando usuario 'dbadmin' para DBGate..."
-  mysql -u root -p"${MYSQL_ROOT_PASSWORD}" -e "
-    CREATE USER IF NOT EXISTS 'dbadmin'@'%' IDENTIFIED BY '${MYSQL_ROOT_PASSWORD}';
-    GRANT ALL PRIVILEGES ON *.* TO 'dbadmin'@'%' WITH GRANT OPTION;
-  "
-fi
+# No se crea un 'dbadmin' aparte: DBGate entra con DB_ROOT_USER/DB_ROOT_PASSWORD.
+# Antes se creaba con la contraseña de root y todos los permisos (MM-014).
+# Para usuarios de apps: scripts/mysql-usuario.sh
 
 mysql -u root -p"${MYSQL_ROOT_PASSWORD}" -e "FLUSH PRIVILEGES;"
 echo "✅ Inicialización dinámica completada con éxito."

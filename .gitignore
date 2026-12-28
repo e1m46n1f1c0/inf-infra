@@ -17,3 +17,6 @@ backups/
 
 projects/
 subdomains/
+
+# Salida de docker compose config: contiene secretos
+rendered.yml
