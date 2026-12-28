@@ -194,3 +194,22 @@ make install-engram-cloud   # completa .env, crea la base y levanta el servicio 
 - **Imagen:** `ENGRAM_VERSION` (fijada; usa la misma versión que `engram version` en los equipos).
 - **Proyectos permitidos:** `ENGRAM_CLOUD_ALLOWED_PROJECTS`; tras cambiarlos, repite `make install-engram-cloud`.
 - **Cloudflare:** el cliente de Engram solo envía `Authorization: Bearer`, no las cabeceras de Access. Protege el hostname con una aplicación Access y prueba desde un equipo con WARP que `curl -i https://<host>/health` responde JSON y no la página de login de Access.
+
+---
+
+## 🔑 Usuarios de MySQL
+
+Cada app entra con su propio usuario, con permisos solo sobre su base; `root` queda para administración. `scripts/mysql-usuario.sh` genera contraseñas de 32 caracteres y lee la de root de `DB_ROOT_PASSWORD` en `.env`.
+
+```bash
+make mysql-usuario ARGS="crear miapp_user miapp"            # muestra usuario y contraseña una vez
+make mysql-usuario ARGS="crear miapp_user miapp --env ../ruta/setup/.infinyti"   # la escribe en DB_DEFAULT_USERNAME/PASSWORD
+make mysql-usuario ARGS="rotar miapp_user --env ../ruta/setup/.infinyti"
+make mysql-usuario ARGS="listar"
+make mysql-usuario ARGS="eliminar miapp_user"               # pide confirmación; no borra la base
+make mysql-usuario ARGS="rotar-root"                        # luego: docker compose up -d mysql dbgate
+```
+
+- `--prefijo` cambia el prefijo de las variables (por defecto `DB_DEFAULT`, el de los `.infinyti`).
+- Tras escribir en un `.infinyti`, regenera la configuración de la app y recarga PHP-FPM: `docker exec -u www-data <contenedor> php infinyti config:refresh --no-interaction` y `docker exec <contenedor> kill -USR2 <pid de php-fpm master>`.
+- El host de MySQL dentro de la red es `mvalencia_pro-mysql` (o `mysql`).

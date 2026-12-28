@@ -1,4 +1,4 @@
-.PHONY: help setup up up-dev up-local up-all up-core up-tools up-realtime up-whatsapp up-wa up-s3 up-minio up-tunnel down logs ps restart backup setup-cron import-mysql import-postgres import-mongo install-engram-cloud
+.PHONY: help setup up up-dev up-local up-all up-core up-tools up-realtime up-whatsapp up-wa up-s3 up-minio up-tunnel down logs ps restart backup setup-cron import-mysql import-postgres import-mongo install-engram-cloud mysql-usuario
 
 comma := ,
 PROFILE_FLAGS := $(if $(PROFILES),$(foreach p,$(subst $(comma), ,$(PROFILES)),--profile $(p)))
@@ -32,6 +32,10 @@ help:
 	@echo "  make import-mongo <db> <file[.json|.gz|.zip|.archive]> [<col_name>]"
 	@echo "  make backup [TYPE=hourly|daily|weekly|monthly]"
 	@echo "  make setup-cron           Registra los cron jobs de respaldo automatizado"
+	@echo ""
+	@echo "Usuarios de MySQL (contraseña segura generada):"
+	@echo "  make mysql-usuario ARGS=\"crear <usuario> <base> [--env archivo]\""
+	@echo "  make mysql-usuario ARGS=\"rotar <usuario> | listar | eliminar <usuario> | rotar-root\""
 	@echo ""
 	@echo "Engram Cloud (memoria compartida de agentes):"
 	@echo "  make install-engram-cloud Completa el .env, crea la base y levanta el servicio"
@@ -136,3 +140,6 @@ down-tunnel:
 
 install-engram-cloud:
 	@bash scripts/install-engram-cloud.sh
+
+mysql-usuario:
+	@bash scripts/mysql-usuario.sh $(ARGS)

@@ -249,7 +249,9 @@ services:
 
   centrifugo:
     image: centrifugo/centrifugo:v5
-    profiles: [ "local", "dev", "realtime", "centrifugo" ]
+    # Parado el 2026-12-27 (MM-014): ninguna app lo usa. Para encenderlo:
+    # COMPOSE_PROFILES=...,realtime  o  docker compose --profile realtime up -d centrifugo
+    profiles: [ "realtime", "centrifugo" ]
     container_name: ${COMPOSE_PROJECT_NAME}-centrifugo
     restart: always
     environment:
