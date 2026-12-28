@@ -178,3 +178,19 @@ make setup-cron
 2. **Cloudflare Zero Trust**:
    - Agrega la regla wildcard `*.tudominio.com` en Cloudflare Tunnel apuntando a `https://global-traefik-leader:443` con `No TLS Verify: true` y `Match SNI: true`.
    - Crea aplicaciones en **Cloudflare Access** para proteger los subdominios sensibles (`traefik-internal`, `db`, `redis`, `queues`, `s3-console`) y políticas **Bypass** para los endpoints públicos (`whatsapp`, `realtime`, `s3`).
+
+---
+
+## 🧠 Engram Cloud (memoria compartida de agentes)
+
+Servicio opcional (perfil `engram`) que sincroniza la memoria de Claude Code, Codex y Antigravity entre equipos. Usa el PostgreSQL del stack con su propia base (`engram_cloud`) y usuario, así que entra en `make backup`.
+
+```bash
+make install-engram-cloud   # completa .env, crea la base y levanta el servicio (idempotente)
+```
+
+- **`.env`:** crea las variables que faltan, rellena las vacías y respeta las que ya tienen valor. Los secretos (`ENGRAM_CLOUD_TOKEN`, `ENGRAM_JWT_SECRET`, `ENGRAM_CLOUD_TOKEN_PEPPER`, `ENGRAM_DB_PASSWORD`) se generan solos y no se imprimen.
+- **URL:** `https://${ENV_PREFIX}${SUBDOMAIN_ENGRAM:-engram}.${CLIENT_DOMAIN}`. Entra por el túnel wildcard existente, sin ruta nueva.
+- **Imagen:** `ENGRAM_VERSION` (fijada; usa la misma versión que `engram version` en los equipos).
+- **Proyectos permitidos:** `ENGRAM_CLOUD_ALLOWED_PROJECTS`; tras cambiarlos, repite `make install-engram-cloud`.
+- **Cloudflare:** el cliente de Engram solo envía `Authorization: Bearer`, no las cabeceras de Access. Protege el hostname con una aplicación Access y prueba desde un equipo con WARP que `curl -i https://<host>/health` responde JSON y no la página de login de Access.

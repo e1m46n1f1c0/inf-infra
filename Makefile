@@ -1,4 +1,4 @@
-.PHONY: help setup up up-dev up-local up-all up-core up-tools up-realtime up-whatsapp up-wa up-s3 up-minio up-tunnel down logs ps restart backup setup-cron import-mysql import-postgres import-mongo
+.PHONY: help setup up up-dev up-local up-all up-core up-tools up-realtime up-whatsapp up-wa up-s3 up-minio up-tunnel down logs ps restart backup setup-cron import-mysql import-postgres import-mongo install-engram-cloud
 
 comma := ,
 PROFILE_FLAGS := $(if $(PROFILES),$(foreach p,$(subst $(comma), ,$(PROFILES)),--profile $(p)))
@@ -32,6 +32,9 @@ help:
 	@echo "  make import-mongo <db> <file[.json|.gz|.zip|.archive]> [<col_name>]"
 	@echo "  make backup [TYPE=hourly|daily|weekly|monthly]"
 	@echo "  make setup-cron           Registra los cron jobs de respaldo automatizado"
+	@echo ""
+	@echo "Engram Cloud (memoria compartida de agentes):"
+	@echo "  make install-engram-cloud Completa el .env, crea la base y levanta el servicio"
 	@echo "================================================================="
 	@echo ""
 
@@ -130,3 +133,6 @@ setup-cron:
 	@echo "Cron tasks successfully registered."
 down-tunnel:
 	docker compose stop cloudflared && docker compose rm -f cloudflared
+
+install-engram-cloud:
+	@bash scripts/install-engram-cloud.sh

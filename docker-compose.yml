@@ -277,6 +277,33 @@ services:
       - "traefik.http.routers.centrifugo-${COMPOSE_PROJECT_NAME}.tls.certresolver=${CERT_RESOLVER:-local-acme}"
       - "traefik.http.services.centrifugo-${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=8000"
 
+  engram-cloud:
+    image: ghcr.io/gentleman-programming/engram:${ENGRAM_VERSION:-v3.7.1}
+    profiles: [ "engram" ]
+    container_name: ${COMPOSE_PROJECT_NAME}-engram-cloud
+    restart: always
+    command: [ "cloud", "serve" ]
+    depends_on:
+      - postgres
+    environment:
+      ENGRAM_DATABASE_URL: postgres://${ENGRAM_DB_USER:-engram}:${ENGRAM_DB_PASSWORD:-}@postgres:5432/${ENGRAM_DB_NAME:-engram_cloud}?sslmode=disable
+      ENGRAM_CLOUD_TOKEN: ${ENGRAM_CLOUD_TOKEN:-}
+      ENGRAM_JWT_SECRET: ${ENGRAM_JWT_SECRET:-}
+      ENGRAM_CLOUD_TOKEN_PEPPER: ${ENGRAM_CLOUD_TOKEN_PEPPER:-}
+      ENGRAM_CLOUD_ALLOWED_PROJECTS: ${ENGRAM_CLOUD_ALLOWED_PROJECTS:-engram-stack}
+      ENGRAM_CLOUD_HOST: 0.0.0.0
+      ENGRAM_PORT: "18080"
+    networks:
+      - private-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.tier=internal"
+      - "traefik.http.routers.engram-${COMPOSE_PROJECT_NAME}.rule=Host(`${ENV_PREFIX:-}${SUBDOMAIN_ENGRAM:-engram}.${CLIENT_DOMAIN}`)"
+      - "traefik.http.routers.engram-${COMPOSE_PROJECT_NAME}.entrypoints=web,websecure"
+      - "traefik.http.routers.engram-${COMPOSE_PROJECT_NAME}.tls=true"
+      - "traefik.http.routers.engram-${COMPOSE_PROJECT_NAME}.tls.certresolver=${CERT_RESOLVER:-local-acme}"
+      - "traefik.http.services.engram-${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=18080"
+
   redisinsight:
     image: redis/redisinsight:latest
     profiles: [ "local", "dev", "tools", "redisinsight", "redis-ui" ]
