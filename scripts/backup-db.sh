@@ -60,9 +60,9 @@ mkdir -p "$BACKUP_DIR"
 mkdir -p "$TEMP_DIR"
 
 # Nombres de contenedores y credenciales
-MYSQL_CONTAINER="mysql-${COMPOSE_PROJECT_NAME:-example}"
-POSTGRES_CONTAINER="postgres-${COMPOSE_PROJECT_NAME:-example}"
-MONGO_CONTAINER="mongodb-${COMPOSE_PROJECT_NAME:-example}"
+MYSQL_CONTAINER="${COMPOSE_PROJECT_NAME:-example}-mysql"
+POSTGRES_CONTAINER="${COMPOSE_PROJECT_NAME:-example}-postgres"
+MONGO_CONTAINER="${COMPOSE_PROJECT_NAME:-example}-mongodb"
 MYSQL_ROOT_PASSWORD="${DB_ROOT_PASSWORD:-root}"
 POSTGRES_USER="${POSTGRES_USER:-postgres}"
 POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-root_password}"
