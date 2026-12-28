@@ -133,7 +133,7 @@ services:
       - "traefik.http.services.mailpit-${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=8025"
 
   dbgate:
-    image: dbgate/dbgate:latest
+    image: dbgate/dbgate:7.2.5
     profiles: [ "local", "dev", "tools", "dbgate" ]
     container_name: ${COMPOSE_PROJECT_NAME}-dbgate
     restart: always
@@ -205,7 +205,8 @@ services:
       - "traefik.http.services.minio-api-${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=9000"
 
   evolution-api:
-    image: evoapicloud/evolution-api:latest
+    # 2.3.7 compilada el 2026-05-06 (posterior a la etiqueta v2.3.7): fijada por digest.
+    image: evoapicloud/evolution-api@sha256:966625532d9076a2381e973a271307d107e6f070450de3abeeea8bd18be07252
     profiles: [ "local", "dev", "whatsapp", "evolution" ]
     container_name: ${COMPOSE_PROJECT_NAME}-evolution-api
     restart: always
@@ -305,7 +306,7 @@ services:
       - "traefik.http.services.engram-${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=18080"
 
   redisinsight:
-    image: redis/redisinsight:latest
+    image: redis/redisinsight:3.8.0
     profiles: [ "local", "dev", "tools", "redisinsight", "redis-ui" ]
     container_name: ${COMPOSE_PROJECT_NAME}-redisinsight
     restart: always
