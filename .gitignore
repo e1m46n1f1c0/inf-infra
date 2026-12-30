@@ -1,16 +1,7 @@
-# Environment files
 .env
-
-# Local SSL Certificates (mkcert)
-certs/*
-!certs/.gitkeep
-
-# Let's Encrypt / ACME storage
-letsencrypt/
-
-# OS files
+.env.tmp
+*.env
+!.env.example
+!*.env.example
+docker-compose.override.yml.local
 .DS_Store
-*.log
-
-# Backups
-backups/

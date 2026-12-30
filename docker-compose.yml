@@ -1,323 +1,244 @@
-services:
-  traefik-internal:
-    image: traefik:v3.6
-    container_name: ${COMPOSE_PROJECT_NAME}-traefik-internal
-    restart: always
-    command:
-      - "--log.level=DEBUG"
-      - "--providers.docker=true"
-      - "--providers.file.filename=/etc/traefik/dynamic-conf.yml"
-      - "--api.insecure=true"
-      - "--providers.docker.exposedbydefault=false"
-      - "--providers.docker.network=private-network-${COMPOSE_PROJECT_NAME}"
-      # Filtro para leer solo apps internas
-      - "--providers.docker.constraints=Label(`traefik.tier`,`internal`)"
-      - "--api.dashboard=true"
-      - "--entrypoints.web.address=:80"
-      - "--entrypoints.web.http.redirections.entryPoint.to=websecure"
-      - "--entrypoints.web.http.redirections.entryPoint.scheme=https"
-      - "--entrypoints.websecure.address=:443"
-      - "--entrypoints.websecure.http.tls.certresolver=${CERT_RESOLVER:-local-acme}"
-      # Resolver ACME Local (step-ca para entorno local)
-      - "--certificatesresolvers.local-acme.acme.caserver=https://step-ca:9000/acme/acme/directory"
-      - "--certificatesresolvers.local-acme.acme.tlschallenge=true"
-      - "--certificatesresolvers.local-acme.acme.email=${ACME_EMAIL:-admin@localhost}"
-      - "--certificatesresolvers.local-acme.acme.storage=/letsencrypt/acme-local.json"
-      # Resolver de Let's Encrypt (Producción / En línea)
-      - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"
-      - "--certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:-admin@example.com}"
-      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+# ---------------------------------------------------------------------------
+# Plantilla de plataforma: borde (túnel + Traefik) y motores de datos.
+#
+# Todo lo propio de la instancia (nombre, subred, tokens, contraseñas) sale de .env;
+# este archivo no se toca al montar una plataforma nueva (ver README).
+#
+#   docker compose up -d        # perfiles de COMPOSE_PROFILES (p. ej. tunnel,mysql,redis)
+#
+# Redes (PLATAFORMA = nombre de la plataforma):
+#   private-network-<p>  Traefik ↔ apps. El orquestador Infinyti la nombra así:
+#                        private-network-${INFINYTI_NETWORK} con INFINYTI_NETWORK=<p>
+#   <p>_data             motores ↔ apps; interna, sin salida a Internet
+#   <p>_edge             cloudflared ↔ Traefik, IP fija para confiar solo en el túnel
+#
+# Sin ACME ni TLS interno: Cloudflare termina el TLS público y cloudflared entra por HTTP.
+# Traefik solo lee Docker a través de socket-proxy (lectura) y solo enruta contenedores con
+# la etiqueta traefik.tier=${TRAEFIK_TIER}. Los nombres públicos van en el túnel (docs/cloudflare.md).
+# Servicios propios de una plataforma: docker-compose.override.yml (lo carga compose solo).
+# ---------------------------------------------------------------------------
+name: ${PLATAFORMA:?falta PLATAFORMA}
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # --- Borde -----------------------------------------------------------------
+  socket-proxy:
+    # Traefik necesita leer contenedores y redes; el socket entero equivale a root en el host.
+    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
+    container_name: ${PLATAFORMA}-socket-proxy
+    restart: unless-stopped
     environment:
-      - CERT_RESOLVER=${CERT_RESOLVER:-local-acme}
-      - LEGO_CA_CERTIFICATES
-      - CLIENT_DOMAIN=${CLIENT_DOMAIN}
-      - TRAEFIK_DASHBOARD_AUTH=${TRAEFIK_DASHBOARD_AUTH}
-      - SUBDOMAIN_TRAEFIK=${SUBDOMAIN_TRAEFIK:-traefik}
+      CONTAINERS: 1
+      NETWORKS: 1
+      # Traefik pide /version y /_ping al arrancar; sin ellos el proveedor docker no arranca.
+      VERSION: 1
+      PING: 1
+      POST: 0
+      BUILD: 0
+      COMMIT: 0
+      CONFIGS: 0
+      DISTRIBUTION: 0
+      EXEC: 0
+      IMAGES: 0
+      INFO: 0
+      NODES: 0
+      PLUGINS: 0
+      SECRETS: 0
+      SERVICES: 0
+      SESSION: 0
+      SWARM: 0
+      SYSTEM: 0
+      TASKS: 0
+      VOLUMES: 0
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ./certs:/certs:ro
-      - ./dynamic-conf.yml:/etc/traefik/dynamic-conf.yml:ro
-      - ./letsencrypt:/letsencrypt
     networks:
-      global-transit-network: {}
-      private-network: {}
-    labels:
-      - "traefik.enable=true"
-      - "traefik.tier=global" # Se anuncia al líder global
-      # Router HTTP (Puerto 80) para tráfico/redirección (Dominio raíz y subdominios clientes)
-      - "traefik.http.routers.router-http-${COMPOSE_PROJECT_NAME}.rule=(Host(`${CLIENT_DOMAIN}`) || HostRegexp(`^[a-z0-9-]+\\.${CLIENT_DOMAIN}$`)) && !Host(`obs.${CLIENT_DOMAIN}`) && !Host(`secrets.${CLIENT_DOMAIN}`) && !Host(`traefik.${CLIENT_DOMAIN}`)"
-      - "traefik.http.routers.router-http-${COMPOSE_PROJECT_NAME}.entrypoints=web,websecure"
-      - "traefik.http.services.router-http-${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=443"
-      - "traefik.http.services.router-http-${COMPOSE_PROJECT_NAME}.loadbalancer.server.scheme=https"
-      # Router TCP TLS Passthrough (Puerto 443) para pasar TLS sin descifrar hacia traefik-internal
-      - "traefik.tcp.routers.router-https-${COMPOSE_PROJECT_NAME}.rule=(HostSNI(`${CLIENT_DOMAIN}`) || HostSNIRegexp(`^[a-z0-9-]+\\.${CLIENT_DOMAIN}$`)) && !HostSNI(`obs.${CLIENT_DOMAIN}`) && !HostSNI(`secrets.${CLIENT_DOMAIN}`) && !HostSNI(`traefik.${CLIENT_DOMAIN}`)"
-      - "traefik.tcp.routers.router-https-${COMPOSE_PROJECT_NAME}.entrypoints=websecure"
-      - "traefik.tcp.routers.router-https-${COMPOSE_PROJECT_NAME}.tls.passthrough=true"
-      - "traefik.tcp.routers.router-https-${COMPOSE_PROJECT_NAME}.service=service-https-${COMPOSE_PROJECT_NAME}"
-      - "traefik.tcp.services.service-https-${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=443"
-      - "traefik.docker.network=global-transit-network"
+      - socket
+    mem_limit: 32m
+    cpus: 0.25
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
 
-  mysql:
-    image: mysql:8.0
-    container_name: ${COMPOSE_PROJECT_NAME}-mysql
-    restart: always
-    env_file:
-      - .env
+  traefik:
+    image: traefik:v3.7.18@sha256:9c437ac4f09ce6f4980a8544902d3475fdf70a1a7c578729581d2535dfa7d635
+    container_name: ${PLATAFORMA}-traefik
+    restart: unless-stopped
+    depends_on:
+      - socket-proxy
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root_password}
+      # Configuración estática por variables: la ven también `traefik healthcheck`.
+      DOCKER_API_VERSION: "${DOCKER_API_VERSION:-1.44}"
+      TRAEFIK_ENTRYPOINTS_WEB_ADDRESS: ":80"
+      # Solo el conector del túnel puede enviar X-Forwarded-* de confianza. Si llega
+      # tráfico de otra IP, X-Forwarded-Proto se reescribe a http y las apps entran en
+      # bucle de 301: no añadir réplicas de cloudflared fuera de esta IP.
+      TRAEFIK_ENTRYPOINTS_WEB_FORWARDEDHEADERS_TRUSTEDIPS: "${EDGE_CLOUDFLARED_IP:?falta EDGE_CLOUDFLARED_IP}/32"
+      TRAEFIK_PROVIDERS_DOCKER: "true"
+      TRAEFIK_PROVIDERS_DOCKER_ENDPOINT: "tcp://${PLATAFORMA}-socket-proxy:2375"
+      TRAEFIK_PROVIDERS_DOCKER_EXPOSEDBYDEFAULT: "false"
+      TRAEFIK_PROVIDERS_DOCKER_NETWORK: "private-network-${PLATAFORMA}"
+      TRAEFIK_PROVIDERS_DOCKER_CONSTRAINTS: "Label(`traefik.tier`,`${TRAEFIK_TIER:-${PLATAFORMA}}`)"
+      TRAEFIK_PING: "true"
+      TRAEFIK_LOG_LEVEL: "${TRAEFIK_LOG_LEVEL:-INFO}"
+      TRAEFIK_GLOBAL_CHECKNEWVERSION: "false"
+      TRAEFIK_GLOBAL_SENDANONYMOUSUSAGE: "false"
+      # Las apps PHP leen X_Forwarded_For como X-Forwarded-For: se borran esas cabeceras alias.
+      TRAEFIK_GLOBAL_ALIASHEADERSSTRATEGY: "delete"
+    networks:
+      socket: {}
+      proxy: {}
+      edge:
+        ipv4_address: ${EDGE_TRAEFIK_IP:?falta EDGE_TRAEFIK_IP}
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    mem_limit: 128m
+    cpus: 0.5
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    logging: *default-logging
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.8.2@sha256:0aa26e284f05e6c77ae375b8c9c11d9eb6a448fb7bcd8d40f31cb6176189eb38
+    container_name: ${PLATAFORMA}-cloudflared
+    restart: unless-stopped
+    profiles: ["tunnel"]
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: "${TUNNEL_TOKEN:-}"
+    depends_on:
+      traefik:
+        condition: service_healthy
+    networks:
+      edge:
+        ipv4_address: ${EDGE_CLOUDFLARED_IP}
+    mem_limit: 64m
+    cpus: 0.25
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    logging: *default-logging
+
+  # --- Datos (cada plataforma activa solo los que usa, con su perfil) ----------
+  mysql:
+    image: mysql:8.0.46@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
+    container_name: ${PLATAFORMA}-mysql
+    restart: unless-stopped
+    profiles: ["mysql"]
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-}"
+    # Ajuste para bases pequeñas: sin performance_schema y buffer pool acotado.
+    command: ["--performance-schema=OFF", "--innodb-buffer-pool-size=${MYSQL_BUFFER_POOL:-128M}"]
     volumes:
       - mysql-data:/var/lib/mysql
-      - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
     networks:
-      - private-network
+      - data
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -uroot -h127.0.0.1 --silent"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    mem_limit: ${MYSQL_MEM_LIMIT:-512m}
+    logging: *default-logging
 
   postgres:
-    image: postgres:16-alpine
-    container_name: ${COMPOSE_PROJECT_NAME}-postgres
-    restart: always
+    image: postgres:16.15-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685
+    container_name: ${PLATAFORMA}-postgres
+    restart: unless-stopped
+    profiles: ["postgres"]
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-root_password}
-      POSTGRES_DB: ${POSTGRES_DB:-default_db}
+      POSTGRES_USER: "${POSTGRES_USER:-postgres}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-}"
+      POSTGRES_DB: "${POSTGRES_DB:-postgres}"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     networks:
-      - private-network
+      - data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    mem_limit: ${POSTGRES_MEM_LIMIT:-256m}
+    logging: *default-logging
 
   mongodb:
-    image: mongo:7.0
-    container_name: ${COMPOSE_PROJECT_NAME}-mongodb
-    restart: always
+    image: mongo:7.0.40@sha256:b6421fd6d1c5ded6377b397d8983e2f82e2100dc5123332dcfda2065a472be5b
+    container_name: ${PLATAFORMA}-mongodb
+    restart: unless-stopped
+    profiles: ["mongodb"]
+    # Caché de WiredTiger acotada al límite de memoria del contenedor.
+    command: ["--wiredTigerCacheSizeGB", "${MONGO_CACHE_GB:-0.25}"]
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:-admin}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-demo}
+      MONGO_INITDB_ROOT_USERNAME: "${MONGO_ROOT_USER:-admin}"
+      MONGO_INITDB_ROOT_PASSWORD: "${MONGO_ROOT_PASSWORD:-}"
     volumes:
       - mongo-data:/data/db
     networks:
-      - private-network
+      - data
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping:1}).ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    mem_limit: ${MONGO_MEM_LIMIT:-768m}
+    logging: *default-logging
 
   redis:
-    image: redis:7.0-alpine
-    container_name: ${COMPOSE_PROJECT_NAME}-redis
-    restart: always
-    command: redis-server --appendonly yes --appendfsync everysec --requirepass ${REDIS_PASSWORD:-demo}
+    image: redis:7.0.15-alpine@sha256:c9d92d840fd011c908f040592857c724ae6d877f2aba5c40ad963276507386b2
+    container_name: ${PLATAFORMA}-redis
+    restart: unless-stopped
+    profiles: ["redis"]
+    command: ["sh", "-c", "exec redis-server --appendonly yes --appendfsync everysec --maxmemory $${REDIS_MAXMEMORY} --maxmemory-policy noeviction --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
+      REDIS_MAXMEMORY: "${REDIS_MAXMEMORY:-96mb}"
     volumes:
       - redis-data:/data
     networks:
-      - private-network
-
-  mailpit:
-    image: axllent/mailpit:v1.21
-    profiles: [ "local", "dev", "tools", "mail" ]
-    container_name: ${COMPOSE_PROJECT_NAME}-mailpit
-    restart: always
-    environment:
-      MP_MAX_MESSAGES: 5000
-      MP_DATABASE_FILE: /data/mailpit.db
-    volumes:
-      - mailpit-data:/data
-    networks:
-      - private-network
-    labels:
-      - "traefik.enable=true"
-      - "traefik.tier=internal"
-      - "traefik.http.routers.mailpit-${COMPOSE_PROJECT_NAME}.rule=Host(`${SUBDOMAIN_MAILPIT:-mail}.${CLIENT_DOMAIN}`)"
-      - "traefik.http.routers.mailpit-${COMPOSE_PROJECT_NAME}.entrypoints=web,websecure"
-      - "traefik.http.routers.mailpit-${COMPOSE_PROJECT_NAME}.tls=true"
-      - "traefik.http.routers.mailpit-${COMPOSE_PROJECT_NAME}.tls.certresolver=${CERT_RESOLVER:-local-acme}"
-      - "traefik.http.services.mailpit-${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=8025"
-
-  dbgate:
-    image: dbgate/dbgate:latest
-    profiles: [ "local", "dev", "tools", "dbgate" ]
-    container_name: ${COMPOSE_PROJECT_NAME}-dbgate
-    restart: always
-    environment:
-      CONNECTIONS: mysql,mongodb,redis,postgres
-      LABEL_mysql: "MySQL Local"
-      SERVER_mysql: "mysql"
-      USER_mysql: "${DB_ROOT_USER:-root}"
-      PASSWORD_mysql: "${DB_ROOT_PASSWORD:-root_password}"
-      PORT_mysql: "3306"
-      ENGINE_mysql: "mysql@dbgate-plugin-mysql"
-      LABEL_mongodb: "MongoDB Local"
-      SERVER_mongodb: "mongodb"
-      USER_mongodb: "${MONGO_ROOT_USER:-admin}"
-      PASSWORD_mongodb: "${MONGO_ROOT_PASSWORD:-demo}"
-      PORT_mongodb: "27017"
-      ENGINE_mongodb: "mongo@dbgate-plugin-mongo"
-      LABEL_redis: "Redis Local"
-      SERVER_redis: "redis"
-      PASSWORD_redis: "${REDIS_PASSWORD:-demo}"
-      PORT_redis: "6379"
-      ENGINE_redis: "redis@dbgate-plugin-redis"
-      LABEL_postgres: "PostgreSQL Local"
-      SERVER_postgres: "postgres"
-      USER_postgres: "${POSTGRES_USER:-postgres}"
-      PASSWORD_postgres: "${POSTGRES_PASSWORD:-root_password}"
-      PORT_postgres: "5432"
-      ENGINE_postgres: "postgres@dbgate-plugin-postgres"
-    volumes:
-      - dbgate-data:/root/.dbgate
-    networks:
-      - private-network
-    labels:
-      - "traefik.enable=true"
-      - "traefik.tier=internal"
-      - "traefik.http.routers.dbgate-${COMPOSE_PROJECT_NAME}.rule=Host(`${SUBDOMAIN_DBGATE:-db}.${CLIENT_DOMAIN}`)"
-      - "traefik.http.routers.dbgate-${COMPOSE_PROJECT_NAME}.entrypoints=web,websecure"
-      - "traefik.http.routers.dbgate-${COMPOSE_PROJECT_NAME}.tls=true"
-      - "traefik.http.routers.dbgate-${COMPOSE_PROJECT_NAME}.tls.certresolver=${CERT_RESOLVER:-local-acme}"
-      - "traefik.http.services.dbgate-${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=3000"
-
-  minio:
-    image: minio/minio:RELEASE.2024-01-16T16-07-38Z
-    profiles: [ "local", "dev", "s3", "minio" ]
-    container_name: ${COMPOSE_PROJECT_NAME}-minio
-    restart: always
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-admin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-password123}
-    volumes:
-      - minio-data:/data
-    networks:
-      - private-network
-    labels:
-      - "traefik.enable=true"
-      - "traefik.tier=internal"
-      - "traefik.http.routers.minio-console-${COMPOSE_PROJECT_NAME}.rule=Host(`${SUBDOMAIN_MINIO_CONSOLE:-s3-console}.${CLIENT_DOMAIN}`)"
-      - "traefik.http.routers.minio-console-${COMPOSE_PROJECT_NAME}.entrypoints=web,websecure"
-      - "traefik.http.routers.minio-console-${COMPOSE_PROJECT_NAME}.tls=true"
-      - "traefik.http.routers.minio-console-${COMPOSE_PROJECT_NAME}.tls.certresolver=${CERT_RESOLVER:-local-acme}"
-      - "traefik.http.routers.minio-console-${COMPOSE_PROJECT_NAME}.service=minio-console-${COMPOSE_PROJECT_NAME}"
-      - "traefik.http.services.minio-console-${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=9001"
-      - "traefik.http.routers.minio-api-${COMPOSE_PROJECT_NAME}.rule=Host(`${SUBDOMAIN_MINIO:-s3}.${CLIENT_DOMAIN}`)"
-      - "traefik.http.routers.minio-api-${COMPOSE_PROJECT_NAME}.entrypoints=web,websecure"
-      - "traefik.http.routers.minio-api-${COMPOSE_PROJECT_NAME}.tls=true"
-      - "traefik.http.routers.minio-api-${COMPOSE_PROJECT_NAME}.tls.certresolver=${CERT_RESOLVER:-local-acme}"
-      - "traefik.http.routers.minio-api-${COMPOSE_PROJECT_NAME}.service=minio-api-${COMPOSE_PROJECT_NAME}"
-      - "traefik.http.services.minio-api-${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=9000"
-
-  evolution-api:
-    image: evoapicloud/evolution-api:latest
-    profiles: [ "local", "dev", "whatsapp", "evolution" ]
-    container_name: ${COMPOSE_PROJECT_NAME}-evolution-api
-    restart: always
-    environment:
-      - SERVER_URL=https://${SUBDOMAIN_EVOLUTION:-whatsapp}.${CLIENT_DOMAIN}
-      - AUTHENTICATION_API_KEY=${WA_API_KEY:-secret_api_key_123}
-      # Base de Datos requerida por Evolution API v2 (PostgreSQL)
-      - DATABASE_PROVIDER=postgresql
-      - DATABASE_CONNECTION_URI=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-default_db}
-      - DATABASE_CONNECTION_CLIENT_NAME=evolution_api
-      # Integración con Redis Cache (Evolution API v2)
-      - CACHE_REDIS_ENABLED=true
-      - CACHE_REDIS_URI=redis://:${REDIS_PASSWORD:-demo}@redis:6379/1
-      - CACHE_REDIS_PREFIX_KEY=evolution
-      - CACHE_REDIS_SAVE_INSTANCES=true
-      - CACHE_REDIS_SAVE_CHATS=true
-      - CACHE_REDIS_SAVE_MESSAGES=true
-      - CACHE_REDIS_SAVE_CONTACTS=true
-      - CACHE_REDIS_SAVE_STATUS=true
-      - CACHE_LOCAL_ENABLED=false
-      # Configuración de interfaz web y autenticación
-      - AUTHENTICATION_TYPE=apikey
-    volumes:
-      - evolution-instances:/evolution/instances
-      - evolution-store:/evolution/store
-    networks:
-      - private-network
-    labels:
-      - "traefik.enable=true"
-      - "traefik.tier=internal"
-      - "traefik.http.routers.evolution-${COMPOSE_PROJECT_NAME}.rule=Host(`${SUBDOMAIN_EVOLUTION:-whatsapp}.${CLIENT_DOMAIN}`)"
-      - "traefik.http.routers.evolution-${COMPOSE_PROJECT_NAME}.entrypoints=web,websecure"
-      - "traefik.http.routers.evolution-${COMPOSE_PROJECT_NAME}.tls=true"
-      - "traefik.http.routers.evolution-${COMPOSE_PROJECT_NAME}.tls.certresolver=${CERT_RESOLVER:-local-acme}"
-      - "traefik.http.services.evolution-${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=8080"
-
-  centrifugo:
-    image: centrifugo/centrifugo:v5
-    profiles: [ "local", "dev", "realtime", "centrifugo" ]
-    container_name: ${COMPOSE_PROJECT_NAME}-centrifugo
-    restart: always
-    environment:
-      - CENTRIFUGO_TOKEN_HMAC_SECRET_KEY=${CENTRIFUGO_SECRET:-secret_centrifugo_token_key}
-      - CENTRIFUGO_API_KEY=${CENTRIFUGO_API_KEY:-secret_centrifugo_api_key}
-      - CENTRIFUGO_ADMIN=true
-      - CENTRIFUGO_ADMIN_PASSWORD=${CENTRIFUGO_ADMIN_PASSWORD:-admin_password}
-      - CENTRIFUGO_ADMIN_SECRET=${CENTRIFUGO_ADMIN_SECRET:-admin_secret_key}
-      - CENTRIFUGO_ALLOWED_ORIGINS=*
-      - CENTRIFUGO_ALLOW_SUBSCRIBE_FOR_CLIENT=true
-      - CENTRIFUGO_PRESENCE=true
-      - CENTRIFUGO_HISTORY_SIZE=100
-      - CENTRIFUGO_HISTORY_TTL=300s
-      - CENTRIFUGO_ENGINE=redis
-      - CENTRIFUGO_REDIS_ADDRESS=redis:6379
-      - CENTRIFUGO_REDIS_PASSWORD=${REDIS_PASSWORD:-demo}
-      - CENTRIFUGO_REDIS_DB=2
-    networks:
-      - private-network
-    labels:
-      - "traefik.enable=true"
-      - "traefik.tier=internal"
-      - "traefik.http.routers.centrifugo-${COMPOSE_PROJECT_NAME}.rule=Host(`${SUBDOMAIN_CENTRIFUGO:-realtime}.${CLIENT_DOMAIN}`)"
-      - "traefik.http.routers.centrifugo-${COMPOSE_PROJECT_NAME}.entrypoints=web,websecure"
-      - "traefik.http.routers.centrifugo-${COMPOSE_PROJECT_NAME}.tls=true"
-      - "traefik.http.routers.centrifugo-${COMPOSE_PROJECT_NAME}.tls.certresolver=${CERT_RESOLVER:-local-acme}"
-      - "traefik.http.services.centrifugo-${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=8000"
-
-  redisinsight:
-    image: redis/redisinsight:latest
-    profiles: [ "local", "dev", "tools", "redisinsight", "redis-ui" ]
-    container_name: ${COMPOSE_PROJECT_NAME}-redisinsight
-    restart: always
-    volumes:
-      - redisinsight-data:/data
-    networks:
-      - private-network
-    labels:
-      - "traefik.enable=true"
-      - "traefik.tier=internal"
-      - "traefik.http.routers.redisinsight-${COMPOSE_PROJECT_NAME}.rule=Host(`${SUBDOMAIN_REDISINSIGHT:-redis}.${CLIENT_DOMAIN}`)"
-      - "traefik.http.routers.redisinsight-${COMPOSE_PROJECT_NAME}.entrypoints=web,websecure"
-      - "traefik.http.routers.redisinsight-${COMPOSE_PROJECT_NAME}.tls=true"
-      - "traefik.http.routers.redisinsight-${COMPOSE_PROJECT_NAME}.tls.certresolver=${CERT_RESOLVER:-local-acme}"
-      - "traefik.http.services.redisinsight-${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=5540"
-
-  bull-board:
-    image: node:20-alpine
-    profiles: [ "local", "dev", "tools", "bullboard", "queues" ]
-    container_name: ${COMPOSE_PROJECT_NAME}-bull-board
-    restart: always
-    command: npx -y @bull-board/cli --redis redis://:${REDIS_PASSWORD:-demo}@redis:6379 --host 0.0.0.0 --port 3000 --no-open
-    networks:
-      - private-network
-    labels:
-      - "traefik.enable=true"
-      - "traefik.tier=internal"
-      - "traefik.http.routers.bull-board-${COMPOSE_PROJECT_NAME}.rule=Host(`${SUBDOMAIN_QUEUES:-queues}.${CLIENT_DOMAIN}`)"
-      - "traefik.http.routers.bull-board-${COMPOSE_PROJECT_NAME}.entrypoints=web,websecure"
-      - "traefik.http.routers.bull-board-${COMPOSE_PROJECT_NAME}.tls=true"
-      - "traefik.http.routers.bull-board-${COMPOSE_PROJECT_NAME}.tls.certresolver=${CERT_RESOLVER:-local-acme}"
-      - "traefik.http.services.bull-board-${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=3000"
+      - data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    mem_limit: ${REDIS_MEM_LIMIT:-128m}
+    logging: *default-logging
 
 networks:
-  global-transit-network:
-    external: true
-  private-network:
-    name: private-network-${COMPOSE_PROJECT_NAME}
+  socket:
+    # Solo Traefik habla con socket-proxy.
+    internal: true
+  edge:
+    name: ${PLATAFORMA}_edge
+    ipam:
+      config:
+        - subnet: ${EDGE_SUBNET:?falta EDGE_SUBNET}
+  proxy:
+    name: private-network-${PLATAFORMA}
+  data:
+    name: ${PLATAFORMA}_data
+    internal: true
 
 volumes:
   mysql-data:
   postgres-data:
   mongo-data:
   redis-data:
-  mailpit-data:
-  dbgate-data:
-  minio-data:
-  evolution-instances:
-  evolution-store:
-  redisinsight-data:
