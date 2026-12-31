@@ -142,7 +142,9 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-}"
     # Ajuste para bases pequeñas: sin performance_schema y buffer pool acotado.
-    command: ["--performance-schema=OFF", "--innodb-buffer-pool-size=${MYSQL_BUFFER_POOL:-128M}"]
+    # MYSQL_BINLOG: registro binario (réplicas y recuperación a un instante). Por defecto activo con el nombre
+    # de siempre (binlog); en entornos sin réplica ni copias, --skip-log-bin.
+    command: ["--performance-schema=OFF", "--innodb-buffer-pool-size=${MYSQL_BUFFER_POOL:-128M}", "${MYSQL_BINLOG:---log-bin=binlog}"]
     volumes:
       - mysql-data:/var/lib/mysql
     networks:
