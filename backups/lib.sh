@@ -48,7 +48,7 @@ cargar_config() {
 
     # Secretos (R2 y avisos) fuera del repositorio. alertas.env es el del host (ops).
     R2_ACCOUNT_ID="" R2_BUCKET="" R2_ACCESS_KEY_ID="" R2_SECRET_ACCESS_KEY=""
-    TELEGRAM_BOT_TOKEN="" TELEGRAM_CHAT_ID="" HEALTHCHECK_URL=""
+    TELEGRAM_BOT_TOKEN="" TELEGRAM_CHAT_ID="" DISCORD_WEBHOOK_URL="" HEALTHCHECK_URL=""
     for f in "$SECRETS_DIR/alertas.env" "$SECRETS_DIR/backup.env"; do
         # shellcheck disable=SC1090
         [ -f "$f" ] && . "$f"
@@ -150,6 +150,14 @@ conteos_mongo() {
 
 # --- Avisos ------------------------------------------------------------------
 
+# JSON de un mensaje de Discord (sin jq): recorta a 1900 caracteres y escapa \, ", saltos y tabuladores.
+discord_json() {
+    local t="${1:0:1900}"
+    t="${t//\\/\\\\}"; t="${t//\"/\\\"}"
+    t="${t//$'\r'/}"; t="${t//$'\n'/\\n}"; t="${t//$'\t'/\\t}"
+    printf '{"content":"%s"}' "$t"
+}
+
 avisar() {
     local texto="$1"
     if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
@@ -157,6 +165,10 @@ avisar() {
             --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" \
             --data-urlencode "text=$texto" \
             "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" || log "aviso: no se pudo enviar a Telegram"
+    fi
+    if [ -n "$DISCORD_WEBHOOK_URL" ]; then
+        curl -fsS --max-time 15 --retry 2 -o /dev/null -H 'Content-Type: application/json' \
+            --data "$(discord_json "$texto")" "$DISCORD_WEBHOOK_URL" || log "aviso: no se pudo enviar a Discord"
     fi
 }
 
