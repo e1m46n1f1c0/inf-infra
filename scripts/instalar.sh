@@ -41,7 +41,10 @@ generar() {
         log "$var generada"
     fi
 }
-for v in MYSQL_ROOT_PASSWORD POSTGRES_PASSWORD MONGO_ROOT_PASSWORD REDIS_PASSWORD; do
+# EXTRA_SECRETS: contraseñas de los servicios propios de la plataforma (docker-compose.override.yml),
+# separadas por comas, que también se generan si están vacías.
+extra="$(sed -n 's/^EXTRA_SECRETS=//p' "$ENV_FILE")"
+for v in MYSQL_ROOT_PASSWORD POSTGRES_PASSWORD MONGO_ROOT_PASSWORD REDIS_PASSWORD ${extra//,/ }; do
     generar "$v"
 done
 
